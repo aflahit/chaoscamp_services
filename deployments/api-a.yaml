@@ -1,0 +1,86 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-a-${LAB_ID}
+  namespace: chaoscamp
+spec:
+  selector:
+    app: api-a
+    labId: ${LAB_ID}
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-a-${LAB_ID}
+  namespace: chaoscamp
+  labels:
+    app: api-a
+    labId: ${LAB_ID}   # ✅ Added here
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-a
+      labId: ${LAB_ID}  # ✅ Added for pod matching
+  template:
+    metadata:
+      labels:
+        app: api-a
+        labId: ${LAB_ID}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "3000"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: api-a
+          image: chaoscamp/api-a:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 3000
+          livenessProbe:
+            exec:
+              command:
+                - cat
+                - /tmp/app.lock
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            exec:
+              command:
+                - cat
+                - /tmp/app.lock
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traffic-generator-${LAB_ID}
+  namespace: chaoscamp
+  labels:
+    app: traffic-generator
+    labId: ${LAB_ID}   # ✅ Consistent labeling
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: traffic-generator
+      labId: ${LAB_ID}
+  template:
+    metadata:
+      labels:
+        app: traffic-generator
+        labId: ${LAB_ID}
+    spec:
+      containers:
+        - name: traffic-generator
+          image: chaoscamp/traffic-generator:latest
+          imagePullPolicy: Never
+          env:
+            - name: TARGET_URL
+              value: "http://api-a-${LAB_ID}:80/process"
